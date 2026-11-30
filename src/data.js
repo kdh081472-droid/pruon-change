@@ -70,7 +70,7 @@ export function buildDb(raw) {
     taskLogs: raw.taskLogs,
     changeLogs: raw.changeLogs,
     presets: raw.presets,
-    templates: raw.templates,
+    ...tplBuild(raw),
     messages: raw.messages,
     reads,
     ...buildNp(raw, reads),
@@ -81,6 +81,22 @@ export function buildDb(raw) {
 export const NP_DEPT = '개발'   // 신제품 등록·수정·처리 권한 부서 (앱의 부서 이름)
 // 영업 할 일은 부서가 아니라 변경마다 정한 영업 담당자(+함께 처리하는 사람)가 처리 (upgrade28)
 export const SALES_DEPT = '영업'
+
+// 기본 목록 여러 개 (upgrade29) — tpl_lists가 없으면(실행 전) 지금 기본 할 일 전체를 '기본 목록' 하나로
+function tplBuild(raw) {
+  const ls = (raw.tplLists || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.created_at).localeCompare(String(b.created_at)))
+  const tplLists = ls.length ? ls : [{ id: 'base', name: '기본 목록', sort_order: 1, is_default: true }]
+  const tplDefault = (tplLists.find(l => l.is_default) || tplLists[0]).id
+  const known = new Set(tplLists.map(l => l.id))
+  const templatesAll = (raw.templates || []).map(t => ({ ...t, list_id: t.list_id && known.has(t.list_id) ? t.list_id : (t.list_id ? null : tplDefault) })).filter(t => t.list_id)
+  const byList = {}
+  templatesAll.forEach(t => { (byList[t.list_id] = byList[t.list_id] || []).push(t) })
+  return {
+    tplLists, tplDefault, templatesAll,
+    templates: byList[tplDefault] || [],              // 처음 선택 목록 (예전 코드 호환: AI 초안 등)
+    tplOf: id => byList[id] || [],
+  }
+}
 function buildNp(raw, reads) {
   const tasksBy = {}
   ;(raw.npTasks || []).forEach(t => { (tasksBy[t.product_id] = tasksBy[t.product_id] || []).push(t) })
@@ -128,6 +144,7 @@ export async function loadRaw() {
     soft(fetchAll('group_reads', ['user_id', 'group_id'])),
   ])
   const salesHelpers = await soft(fetchAll('sales_helpers', ['owner', 'helper']))   // upgrade28
+  const tplLists = await soft(fetchAll('tpl_lists', ['sort_order', 'id']))           // upgrade29
   // 신제품 (upgrade22): 표가 없으면 빈 목록 + npReady=false
   let np = {}
   try {
@@ -142,7 +159,7 @@ export async function loadRaw() {
     ])
     np = { npProducts, npTasks, npLogs, npMessages, npReads, npMembers, npTemplates, npReady: true }
   } catch (_) { np = { npReady: false } }
-  return { profiles, changes, items, tasks, taskLogs, changeLogs, presets, templates, messages, reads, depts, groups, groupLogs, greads, salesHelpers, ...np }
+  return { profiles, changes, items, tasks, taskLogs, changeLogs, presets, templates, messages, reads, depts, groups, groupLogs, greads, salesHelpers, tplLists, ...np }
 }
 
 // 앱 전체 데이터: 처음에 한 번 모두 불러오고, 누가 무엇을 바꾸면 실시간으로 다시 불러옴
@@ -191,6 +208,7 @@ export function useAppData(userId) {
     ch2.subscribe()
     const ch3 = supabase.channel('pruon-sales')
     ch3.on('postgres_changes', { event: '*', schema: 'public', table: 'sales_helpers' }, soon)
+    ch3.on('postgres_changes', { event: '*', schema: 'public', table: 'tpl_lists' }, soon)
     ch3.subscribe()
     // 화면으로 다시 돌아오면 최신으로
     const onVis = async () => {

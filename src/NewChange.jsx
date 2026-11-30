@@ -19,6 +19,7 @@ const NAME_HINT = {
 export function emptyForm() {
   return {
     title: '', desc: '', reason: '', target: '',
+    tplList: null,              // 고른 기본 목록 id (null이면 처음 선택 목록)
     sales: null,                // 영업 담당자 (null이면 영업팀원은 본인, 그 외는 골라야 함)
     items: [{ type: '단품', name: '' }],
     list: null,                 // 할 일 목록 (부서별 순서 그대로) — null이면 기본 목록
@@ -65,7 +66,18 @@ export default function NewChange({ nf, setNf, onDone, test }) {
   const [drag, setDrag] = useState(null)        // { d, from, over }
   const wide = useWidth() >= WIDE
   const set = patch => setNf({ ...nf, ...patch })
-  const tpls = db.templates.filter(t => t.active)
+  // 기본 목록 (변경 종류별) — 칩으로 고름
+  const listId = nf.tplList && db.tplLists.some(l => l.id === nf.tplList) ? nf.tplList : db.tplDefault
+  const curList = db.tplLists.find(l => l.id === listId) || { name: '기본 목록' }
+  const tpls = db.tplOf(listId).filter(t => t.active !== false)
+  const [askList, setAskList] = useState(null)
+  const listDirty = !!(nf.list || (nf.picks && Object.values(nf.picks).some(v => v === false)) || (nf.extras && nf.extras.length))
+  const pickList = id => {
+    if (id === listId) return setAskList(null)
+    if (listDirty && askList !== id) return setAskList(id)
+    setAskList(null); setEdit(null)
+    setNf({ ...nf, tplList: id, list: null, picks: undefined, extras: undefined, presetUsed: 'base', presetSel: 'base', presetMode: null, presetErr: '', err: '' })
+  }
 
   // 할 일 한 줄: { k, dept, title, on, tpl(기본 할 일 id 또는 null), orig(고치기 전 문구), plain(불러온 목록의 할 일 = 표시 없음), hidden(목록에 없어 숨긴 기본 할 일) }
   const fromTpl = (t, on = true, title) => ({ k: 't' + t.id, dept: t.department, title: title ?? t.title, on, tpl: t.id, orig: t.title })
@@ -114,7 +126,7 @@ export default function NewChange({ nf, setNf, onDone, test }) {
     setEdit(null)
   }
 
-  const base = { id: 'base', name: `기본 목록 (${tpls.length}건)`, fixed: true, items: tpls.map(t => ({ department: t.department, title: t.title })) }
+  const base = { id: 'base', name: `${curList.name} (${tpls.length}건)`, fixed: true, items: tpls.map(t => ({ department: t.department, title: t.title })) }
   const presets = [base, ...db.presets]
   const curP = presets.find(p => p.id === nf.presetSel) || base
   const usedP = presets.find(p => p.id === nf.presetUsed)
@@ -428,6 +440,21 @@ export default function NewChange({ nf, setNf, onDone, test }) {
       <div className="nf-col">
       <div className="card nf">
         <h3 className="nf-t">3. 부서별 할 일 배정 <small>체크해서 빼거나 추가하고, {wide ? '⋮⋮ 를 끌어' : '▲▼ 로'} 순서를, ✎ 로 내용을 바꿀 수 있습니다 (이번 변경에만 적용)</small></h3>
+        {db.tplLists.length > 1 && (
+          <div className="tl-box">
+            <div className="tl-h"><b>기본 목록</b><span>변경 종류에 맞는 목록을 고르면 그 할 일이 미리 체크됩니다</span></div>
+            <div className="tl-chips" role="group" aria-label="기본 목록">
+              {db.tplLists.map(l => <button key={l.id} type="button" className={'tl-chip' + (l.id === listId ? ' on' : '')} aria-pressed={l.id === listId} onClick={() => pickList(l.id)}>{l.name}<small>{db.tplOf(l.id).length}</small></button>)}
+            </div>
+            {askList && (
+              <div className="tl-ask">
+                <span>지금 바꾼 체크·추가한 할 일이 사라지고 「{(db.tplLists.find(l => l.id === askList) || {}).name}」 목록으로 바뀝니다.</span>
+                <button type="button" className="btn sm" onClick={() => pickList(askList)}>바꾸기</button>
+                <button type="button" className="btn sm ghost" onClick={() => setAskList(null)}>취소</button>
+              </div>
+            )}
+          </div>
+        )}
         <div className="pbox">
           <div className="pb-h"><b>배정 목록</b><span>저장한 목록이나 종결된 변경의 배정을 불러와서 쓸 수 있습니다</span></div>
           <div className="pb-row">
@@ -450,7 +477,7 @@ export default function NewChange({ nf, setNf, onDone, test }) {
             </div>
           ) : (
             <div className="pb-meta">
-              {curP.fixed ? '기본 목록은 수정·삭제할 수 없습니다. 바꿔 쓰려면 고친 뒤 새 목록으로 저장하세요.' : <>저장: <Person id={curP.created_by} /> · 할 일 {curP.items.length}건</>}
+              {curP.fixed ? `「${curList.name}」은 관리자 모드에서만 고칠 수 있습니다. 바꿔 쓰려면 고친 뒤 새 배정 목록으로 저장하세요.` : <>저장: <Person id={curP.created_by} /> · 할 일 {curP.items.length}건</>}
             </div>
           )}
           {nf.aiFill && nf.aiFill.src && <SrcLine s={nf.aiFill.src} form now={nf.aiFill.src.id && nf.presetUsed === nf.aiFill.src.id} />}

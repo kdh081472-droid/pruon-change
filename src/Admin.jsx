@@ -12,7 +12,7 @@ import SalesAdmin from './SalesAdmin.jsx'
 const seenOf = u => u.last_seen_at || u.last_sign_in_at || null
 
 // 관리자 모드: 관리 기능만 (업무 화면은 모두 꺼짐). 관리자 여부는 서버가 매번 다시 검사함
-const TABS = [['users', '가입자', 'users'], ['dept', '부서', 'org'], ['sales', '영업 담당 설정', 'users'], ['tpl', '기본 할 일·목록', 'list'], ['del', '변경 삭제', 'trash'], ['stat', '사용 현황', 'stat'], ['help', '도우미 설정', 'help'], ['ai', 'AI 초안 설정', 'spark'], ['mail', '메일 알림', 'mail'], ['np', '신제품 설정', 'np']]
+const TABS = [['users', '가입자', 'users'], ['dept', '부서', 'org'], ['sales', '영업 담당 설정', 'users'], ['tpl', '기본 목록·배정 목록', 'list'], ['del', '변경 삭제', 'trash'], ['stat', '사용 현황', 'stat'], ['help', '도우미 설정', 'help'], ['ai', 'AI 초안 설정', 'spark'], ['mail', '메일 알림', 'mail'], ['np', '신제품 설정', 'np']]
 
 export default function Admin({ onExit }) {
   const app = useApp()
@@ -266,7 +266,7 @@ function DeptTab({ users, act }) {
                     <button type="button" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label={d.name + ' 위로'}>▲</button>
                     <button type="button" disabled={busy || i === depts.length - 1} onClick={() => move(i, 1)} aria-label={d.name + ' 아래로'}>▼</button>
                   </div>
-                  <div className="dn"><b>{d.name}</b><span>{n}명{d.kind === '업무' ? ` · 진행 중 할 일 ${lt}건 · 기본 할 일 ${db.templates.filter(t => t.department === d.name).length}건` : ''}</span></div>
+                  <div className="dn"><b>{d.name}</b><span>{n}명{d.kind === '업무' ? ` · 진행 중 할 일 ${lt}건 · 기본 할 일 ${db.templatesAll.filter(t => t.department === d.name).length}건` : ''}</span></div>
                   <span className="sh mono">{d.short}</span>
                   <select value={d.kind} disabled={busy} aria-label={d.name + ' 종류'}
                     onChange={e => go('admin_dept_save', { p_old: d.name, p_name: d.name, p_short: d.short, p_kind: e.target.value }, `${d.name} → ${e.target.value === '업무' ? '업무 부서' : '보기 전용'}`)}>
@@ -341,7 +341,7 @@ function DeptTab({ users, act }) {
 function TplTab() {
   return (
     <>
-      <Head title="기본 할 일 · 배정 목록" sub="변경을 등록할 때 쓰는 할 일 묶음 · 왼쪽 부서별 할 일에서 골라 오른쪽에 담기" />
+      <Head title="기본 목록 · 배정 목록" sub="변경을 등록할 때 쓰는 할 일 묶음 · 기본 목록은 변경 종류별로 여러 개 · 왼쪽 부서별 할 일에서 골라 오른쪽에 담기" />
       <PresetEdit />
     </>
   )
@@ -350,16 +350,16 @@ function TplTab() {
 /* ---------- 배정 목록 만들기·고치기 (왼쪽 부서별 할 일에서 골라 담기) ---------- */
 const nrm2 = x => (x || '').replace(/\s+/g, ' ').trim()
 const k2 = (d, t) => d + '|' + nrm2(t)
-// 지금 기본 할 일 (부서 순서 → 부서 안 순서)
-const tplRowsOf = db => db.templates.filter(t => ORDER.includes(t.department) && t.active !== false)
+// 기본 목록의 할 일 (부서 순서 → 부서 안 순서)
+const tplRowsOf = (db, lid) => db.tplOf(lid || db.tplDefault).filter(t => ORDER.includes(t.department) && t.active !== false)
   .map((t, i) => ({ t, i })).sort((a, b) => ORDER.indexOf(a.t.department) - ORDER.indexOf(b.t.department) || (a.t.sort_order ?? 0) - (b.t.sort_order ?? 0) || a.i - b.i).map(x => x.t)
-const tplItemsOf = db => tplRowsOf(db).map(t => ({ d: t.department, t: nrm2(t.title), id: t.id }))
+const tplItemsOf = (db, lid) => tplRowsOf(db, lid).map(t => ({ d: t.department, t: nrm2(t.title), id: t.id }))
 
 function PresetEdit() {
   const { db, uid, reload, toast } = useApp()
-  const [sel, setSel] = useState('tpl')         // 'tpl' 기본 할 일 · 'new' 새 목록 · 배정 목록 id
-  const [name, setName] = useState('')
-  const [items, setItems] = useState(() => tplItemsOf(db))      // [{ d, t, id? }] id = 기본 할 일 id (이름 고쳐도 이어짐)
+  const [sel, setSel] = useState('tpl:' + db.tplDefault)   // 'tpl:목록id' 기본 목록 · 'tplnew' 새 기본 목록 · 'new' 새 배정 목록 · 배정 목록 id
+  const [name, setName] = useState(() => (db.tplLists.find(l => l.id === db.tplDefault) || {}).name || '기본 목록')
+  const [items, setItems] = useState(() => tplItemsOf(db, db.tplDefault))      // [{ d, t, id? }] id = 기본 할 일 id (이름 고쳐도 이어짐)
   const [ed, setEd] = useState(null)            // 담은 칸에서 이름 고치는 중 { i, v }
   const [nw, setNw] = useState({ d: ORDER[0] || '', t: '' })   // 새 할 일 직접 쓰기
   const tplPending = useRef(false)
@@ -374,24 +374,32 @@ function PresetEdit() {
   const saved = db.presets.filter(p => !p.source_change_id)
   const when = p => p.closed_at || p.updated_at || p.created_at || ''
   const auto = db.presets.filter(p => p.source_change_id).sort((x, y) => String(when(y)).localeCompare(String(when(x))))
-  const isT = sel === 'tpl'
+  const isTN = sel === 'tplnew'
+  const tlId = String(sel).startsWith('tpl:') ? sel.slice(4) : null
+  const TL = tlId ? db.tplLists.find(l => l.id === tlId) : null
+  const isT = !!TL || isTN                       // 기본 목록 편집 중
+  const tlReady = !db.tplLists.some(l => l.id === 'base')   // upgrade29 실행 여부
   const P = sel === 'new' || isT ? null : db.presets.find(p => p.id === sel)
-  const tplRows = tplRowsOf(db)
+  const tplRows = TL ? tplRowsOf(db, TL.id) : []
   const load = p => {
     setErr(''); setAskDel(false); setEd(null)
-    if (p === 'tpl') { setSel('tpl'); setName(''); setItems(tplItemsOf(db)); return }
+    if (p === 'tplnew') { setSel('tplnew'); setName(''); setItems([]); return }
+    if (p && p.tl) { setSel('tpl:' + p.tl.id); setName(p.tl.name); setItems(tplItemsOf(db, p.tl.id)); return }
     setSel(p ? p.id : 'new'); setName(p ? p.name : '')
     setItems(p ? (p.items || []).filter(x => x && x.department && x.title).map(x => ({ d: x.department, t: nrm2(x.title) })) : [])
   }
-  useEffect(() => { if (sel !== 'new' && sel !== 'tpl' && !db.presets.some(p => p.id === sel)) load(null) }, [db.presets])   // eslint-disable-line react-hooks/exhaustive-deps
-  // 기본 할 일 저장 뒤: 새로 받은 기본 할 일(새 id 포함)로 다시 채움
+  useEffect(() => {
+    if (String(sel).startsWith('tpl:')) { if (!TL) load({ tl: db.tplLists.find(l => l.id === db.tplDefault) || db.tplLists[0] }); return }
+    if (sel !== 'new' && sel !== 'tplnew' && !db.presets.some(p => p.id === sel)) load(null)
+  }, [db.presets, db.tplLists])   // eslint-disable-line react-hooks/exhaustive-deps
+  // 기본 목록 저장 뒤: 새로 받은 기본 할 일(새 id 포함)로 다시 채움
   const tplSig = JSON.stringify(tplRows.map(t => [t.id, t.department, t.title]))
-  useEffect(() => { if (tplPending.current && sel === 'tpl') { tplPending.current = false; setItems(tplItemsOf(db)) } }, [tplSig])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tplPending.current && TL) { tplPending.current = false; setItems(tplItemsOf(db, TL.id)); setName(TL.name) } }, [tplSig, TL && TL.name])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // 왼쪽: 부서별 할 일 = 기본 할 일 + 지금까지 실제로 배정된 할 일 (많이 쓴 순)
   const pool = {}
   ORDER.forEach(d => { pool[d] = new Map() })
-  db.templates.filter(t => t.active !== false && pool[t.department]).forEach(t => { const k = k2(t.department, t.title); pool[t.department].set(k, { d: t.department, t: nrm2(t.title), n: 0, tpl: t.id }) })
+  ;(TL ? tplRows : db.templatesAll).filter(t => t.active !== false && pool[t.department]).forEach(t => { const k = k2(t.department, t.title); pool[t.department].set(k, { d: t.department, t: nrm2(t.title), n: 0, tpl: t.id }) })
   db.tasks.forEach(t => {
     if (!pool[t.department] || !nrm2(t.title)) return
     const k = k2(t.department, t.title), m = pool[t.department]
@@ -405,14 +413,33 @@ function PresetEdit() {
 
   const save = async () => {
     if (isT) {
-      if (!items.length) return setErr('기본 할 일을 하나 이상 담아주세요.')
+      const nm = nrm2(name)
+      if (!tlReady) {     // upgrade29 전: 예전 방식(기본 목록 하나)
+        if (!items.length) return setErr('기본 할 일을 하나 이상 담아주세요.')
+        setBusy(true); setErr('')
+        const { data, error } = await supabase.rpc('admin_tpl_set', { p_items: ordered.map(x => ({ id: x.id || null, department: x.d, title: x.t })) })
+        setBusy(false)
+        if (error) return setErr(errText(error))
+        tplPending.current = true; await reload()
+        return toast(`기본 할 일 ${data ?? ordered.length}건을 저장했습니다 · 기본 목록을 여러 개 쓰려면 upgrade29.sql을 실행해야 합니다`)
+      }
+      if (!nm) return setErr('기본 목록 이름을 입력해주세요.')
+      if (db.tplLists.some(l => l.name === nm && l.id !== tlId)) return setErr('같은 이름의 기본 목록이 이미 있습니다.')
+      if (TL && TL.is_default && !items.length) return setErr('처음 선택 목록에는 할 일을 하나 이상 담아주세요.')
       setBusy(true); setErr('')
-      const { data, error } = await supabase.rpc('admin_tpl_set', { p_items: ordered.map(x => ({ id: x.id || null, department: x.d, title: x.t })) })
+      let lid = tlId
+      if (isTN || nm !== TL.name) {
+        const r = await supabase.rpc('admin_tpl_list_save', { p_id: tlId, p_name: nm })
+        if (r.error) { setBusy(false); return setErr(errText(r.error) + (/admin_tpl_list|function/i.test(r.error.message || '') ? ' (upgrade29.sql을 실행했는지 확인해주세요)' : '')) }
+        lid = r.data
+      }
+      const { data, error } = await supabase.rpc('admin_tpl_set2', { p_list: lid, p_items: ordered.map(x => ({ id: x.id || null, department: x.d, title: x.t })) })
       setBusy(false)
-      if (error) return setErr(errText(error) + (/admin_tpl_set|function/i.test(error.message || '') ? ' (upgrade21.sql을 실행했는지 확인해주세요)' : ''))
+      if (error) return setErr(errText(error))
       tplPending.current = true
       await reload()
-      toast(`기본 할 일 ${data ?? ordered.length}건을 저장했습니다 · 앞으로 등록하는 변경부터 적용됩니다`)
+      setSel('tpl:' + lid)
+      toast(`「${nm}」 ${isTN ? '기본 목록을 만들었습니다' : '저장했습니다'} · 할 일 ${data ?? ordered.length}건 · 앞으로 등록하는 변경부터 적용됩니다`)
       return
     }
     const nm = name.trim()
@@ -431,7 +458,23 @@ function PresetEdit() {
     setSel(res.data[0].id)
     toast(`"${nm.length > 24 ? nm.slice(0, 24) + '…' : nm}" 배정 목록을 ${P ? '저장했습니다' : '만들었습니다'}`)
   }
+  // 기본 목록: 처음 선택 지정 · 순서 · 삭제
+  const tlAct = async (fn, args, ok, after) => {
+    if (busy) return
+    setBusy(true); setErr('')
+    const { error } = await supabase.rpc(fn, args)
+    setBusy(false)
+    if (error) return setErr(errText(error) + (/admin_tpl_list|function/i.test(error.message || '') ? ' (upgrade29.sql을 실행했는지 확인해주세요)' : ''))
+    await reload(); if (after) after(); toast(ok)
+  }
+  const tlMove = dir => {
+    const ids = db.tplLists.map(l => l.id), i = ids.indexOf(tlId), j = i + dir
+    if (i < 0 || j < 0 || j >= ids.length) return
+    ;[ids[i], ids[j]] = [ids[j], ids[i]]
+    tlAct('admin_tpl_list_order', { p_ids: ids }, '기본 목록 순서를 바꿨습니다')
+  }
   const del = async () => {
+    if (TL) { const nm = TL.name; setAskDel(false); return tlAct('admin_tpl_list_delete', { p_id: TL.id }, `「${nm}」 기본 목록을 삭제했습니다`) }
     if (!P) return
     setBusy(true)
     const res = await supabase.from('assign_presets').delete().eq('id', P.id).select('id')
@@ -439,7 +482,8 @@ function PresetEdit() {
     if (res.error || !res.data || !res.data.length) return setErr(res.error ? errText(res.error) : '삭제할 권한이 없습니다.')
     await reload(); load(null); toast('배정 목록을 삭제했습니다')
   }
-  const dirty = isT ? JSON.stringify(ordered.map(x => k2(x.d, x.t))) !== JSON.stringify(tplRows.map(t => k2(t.department, t.title)))
+  const dirty = isTN ? !!(nrm2(name) || items.length)
+    : TL ? (nrm2(name) !== TL.name || JSON.stringify(ordered.map(x => k2(x.d, x.t))) !== JSON.stringify(tplRows.map(t => k2(t.department, t.title))))
     : P ? (name.trim() !== P.name || JSON.stringify(ordered.map(x => k2(x.d, x.t))) !== JSON.stringify((P.items || []).map(x => k2(x.department, x.title)))) : (name.trim() || items.length)
 
   // 담은 칸에서 이름 고치기 (기본 할 일은 id가 이어져 '기본' 표시가 끊기지 않음)
@@ -473,7 +517,8 @@ function PresetEdit() {
   return (
     <div className="pe">
       <div className="pe-list">
-        <button type="button" className={'pe-chip tp' + (isT ? ' on' : '')} onClick={() => load('tpl')}>기본 할 일 · {tplRows.length}건</button>
+        {db.tplLists.map(l => <button type="button" key={l.id} className={'pe-chip tp' + (tlId === l.id ? ' on' : '')} onClick={() => load({ tl: l })}>{l.is_default && <span className="tl-star" title="처음 선택">★</span>}{l.name} · {db.tplOf(l.id).length}건</button>)}
+        {tlReady && <button type="button" className={'pe-chip tp nw' + (isTN ? ' on' : '')} onClick={() => load('tplnew')}>＋ 새 기본 목록</button>}
         <span className="pe-sep" aria-hidden />
         <button type="button" className={'pe-chip nw' + (sel === 'new' ? ' on' : '')} onClick={() => load(null)}>＋ 새 목록</button>
         {saved.map(p => <button type="button" key={p.id} className={'pe-chip' + (sel === p.id ? ' on' : '')} onClick={() => load(p)}>{p.name} · {(p.items || []).length}건</button>)}
@@ -513,7 +558,20 @@ function PresetEdit() {
         </section>
         <section className="card pe-r form">
           {isT ? (
-            <div className="pe-th"><b>기본 할 일</b><small>변경 등록 때 미리 체크되어 나오는 부서별 할 일 · {items.length}건</small></div>
+            <>
+              <label htmlFor="pe-tname">기본 목록 이름{TL && TL.is_default && <small className="tl-def"> · ★ 처음 선택 (변경 등록 화면을 열면 이 목록이 미리 체크됨)</small>}</label>
+              <input id="pe-tname" className="pe-name" value={name} onChange={e => { setName(e.target.value); setErr('') }} placeholder="예: 원료 변경" maxLength={40} disabled={!tlReady} />
+              {TL && tlReady && (
+                <div className="tl-tools">
+                  {!TL.is_default && <button type="button" className="btn sm ghost" disabled={busy} onClick={() => tlAct('admin_tpl_list_default', { p_id: TL.id }, `「${TL.name}」을 처음 선택으로 지정했습니다`)}>★ 처음 선택으로 지정</button>}
+                  {db.tplLists.length > 1 && <>
+                    <button type="button" className="btn sm ghost" disabled={busy || db.tplLists[0].id === TL.id} onClick={() => tlMove(-1)} aria-label="앞으로">◀ 앞으로</button>
+                    <button type="button" className="btn sm ghost" disabled={busy || db.tplLists[db.tplLists.length - 1].id === TL.id} onClick={() => tlMove(1)} aria-label="뒤로">뒤로 ▶</button>
+                  </>}
+                </div>
+              )}
+              <div className="pe-th"><b>할 일</b><small>변경 등록 때 이 목록을 고르면 미리 체크되어 나오는 부서별 할 일 · {items.length}건</small></div>
+            </>
           ) : (<>
             <label htmlFor="pe-name">목록 이름{P && P.source_change_id && <small> · 종결된 변경에서 자동 추가된 목록</small>}</label>
             <input id="pe-name" className="pe-name" value={name} onChange={e => { setName(e.target.value); setErr('') }} placeholder="예: 원료 변경용" maxLength={60} />
@@ -546,20 +604,21 @@ function PresetEdit() {
             <div className="pe-drop">{items.length ? '여기에 끌어다 놓기 · 또는 ＋ (부서 순서대로 자동 정리, 부서 안 순서는 ⋮⋮로 끌어서)' : '왼쪽 할 일을 ＋로 담거나 여기에 끌어다 놓으세요'}</div>
           </div>
           {err && <p className="err">{err}</p>}
-          {askDel ? (
+          {askDel && (TL || P) ? (
             <div className="adm-confirm">
-              <h3>「{P.name}」 목록을 삭제할까요?</h3>
-              <p>업무 모드의 배정 목록에서도 사라집니다. 이미 등록된 변경의 할 일은 그대로입니다.</p>
+              <h3>「{TL ? TL.name : P.name}」 {TL ? '기본 ' : ''}목록을 삭제할까요?</h3>
+              <p>{TL ? '변경 등록 화면의 기본 목록에서 사라집니다.' : '업무 모드의 배정 목록에서도 사라집니다.'} 이미 등록된 변경의 할 일은 그대로입니다.</p>
               <div className="row"><button type="button" className="btn sm warn" disabled={busy} onClick={del}>삭제</button><button type="button" className="btn sm ghost" onClick={() => setAskDel(false)}>취소</button></div>
             </div>
           ) : (
             <div className="s-acts">
-              <button type="button" className="btn" disabled={busy || !dirty} onClick={save}>{busy ? '저장 중…' : isT ? '기본 할 일 저장' : `${name.trim() ? '「' + (name.trim().length > 18 ? name.trim().slice(0, 18) + '…' : name.trim()) + '」 ' : ''}${P ? '저장' : '목록 만들기'}`}</button>
+              <button type="button" className="btn" disabled={busy || !dirty} onClick={save}>{busy ? '저장 중…' : isTN ? '기본 목록 만들기' : TL ? '기본 목록 저장' : `${name.trim() ? '「' + (name.trim().length > 18 ? name.trim().slice(0, 18) + '…' : name.trim()) + '」 ' : ''}${P ? '저장' : '목록 만들기'}`}</button>
               {P && <button type="button" className="btn ghost warn-t" onClick={() => setAskDel(true)}>이 목록 삭제</button>}
+              {TL && tlReady && db.tplLists.length > 1 && !TL.is_default && <button type="button" className="btn ghost warn-t" onClick={() => setAskDel(true)}>이 기본 목록 삭제</button>}
             </div>
           )}
           {isT
-            ? <p className="note">담기·빼기·순서 바꾸기(⋮⋮ 끌기)·이름 고치기(✎) 뒤 [기본 할 일 저장]을 눌러야 반영됩니다. 앞으로 등록하는 변경부터 적용되고, 이미 등록된 변경의 할 일은 그대로입니다. 마감일은 없습니다.</p>
+            ? <p className="note">목록 이름·담기·빼기·순서 바꾸기(⋮⋮ 끌기)·할 일 이름 고치기(✎) 뒤 [{isTN ? '기본 목록 만들기' : '기본 목록 저장'}]을 눌러야 반영됩니다. 앞으로 등록하는 변경부터 적용되고, 이미 등록된 변경의 할 일은 그대로입니다. ★ 처음 선택 목록은 지울 수 없습니다.</p>
             : <p className="note">이름 고치기·할 일 빼고 넣기·순서 바꾸기 모두 여기서 합니다. 저장하면 업무 모드 변경 등록·묶음 할 일 배정의 '배정 목록'에 바로 보입니다.</p>}
         </section>
       </div>

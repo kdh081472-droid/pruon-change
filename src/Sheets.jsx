@@ -554,7 +554,9 @@ function PickLeft({ inBag, add, cover }) {
   const [q, setQ] = useState('')
   const [fold, setFold] = useState({})
   const [more, setMore] = useState({})
-  const tpls = db.templates.filter(t => t.active !== false)
+  // 기본 할 일: 모든 기본 목록의 할 일 (같은 부서·이름은 한 번만)
+  const tpls = (() => { const s = new Set(); return (db.templatesAll || db.templates).filter(t => t.active !== false).filter(t => { const k = t.department + '|' + nrm(t.title); if (s.has(k)) return false; s.add(k); return true }) })()
+  const tplPs = (db.tplLists || []).length > 1 ? db.tplLists.map(l => ({ id: 'tl:' + l.id, name: '기본 · ' + l.name, items: db.tplOf(l.id).filter(t => t.active !== false).map(t => ({ department: t.department, title: t.title })) })) : []
   const tplRows = ORDER.map(d => [d, tpls.filter(t => t.department === d && hasAll(d + ' ' + t.title, q))]).filter(([, l]) => l.length)
   const when = p => p.closed_at || p.updated_at || p.created_at || ''
   const saved = db.presets.filter(p => !p.source_change_id)
@@ -610,6 +612,8 @@ function PickLeft({ inBag, add, cover }) {
           )) : <p className="ga-none">찾는 할 일이 없습니다.</p>
         ) : (
           <>
+            {tplPs.length > 0 && <div className="ga-sub">기본 목록 · {tplPs.length}개</div>}
+            {tplPs.map(p => <Preset key={p.id} p={p} />)}
             {saved.length > 0 && <div className="ga-sub">저장한 목록 · {saved.length}개</div>}
             {saved.map(p => <Preset key={p.id} p={p} />)}
             {auto.length > 0 && <div className="ga-sub">종결된 변경에서 자동 추가 · 최근 순 · {auto.length}개</div>}

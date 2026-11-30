@@ -2494,3 +2494,18 @@ table.np-mx thead th.colhl .st2 { color: var(--np); font-weight: 800 }
 table.np-mx tr.rowhl td { background-color: color-mix(in srgb, var(--np) 2.5%, var(--surface)) }
 table.np-mx tr.rowhl td.colhl { background-color: color-mix(in srgb, var(--np) 6%, var(--surface)) !important }
 @media (max-width: 1099px) { .np-tsc { max-height: calc(100vh - 250px) } }
+
+/* ===== v45: 기본 목록 여러 개 ===== */
+.tl-box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; background: var(--surface) }
+.tl-h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px } .tl-h b { font-size: 13.5px; color: var(--ink) } .tl-h span { font-size: 12px; color: var(--muted) }
+.tl-chips { display: flex; gap: 6px; flex-wrap: wrap }
+.tl-chip { border: 1.5px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 700; border-radius: 99px; padding: 6px 12px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center }
+.tl-chip small { font-size: 11px; font-weight: 600; color: var(--muted) }
+.tl-chip:hover { border-color: var(--accent, #2383e2) }
+.tl-chip.on { border-color: var(--accent, #2383e2); background: color-mix(in srgb, var(--accent, #2383e2) 10%, var(--surface)); color: var(--accent, #2383e2) }
+.tl-chip.on small { color: inherit }
+.tl-ask { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--late-soft); font-size: 12.5px; color: var(--text) }
+.tl-ask span { flex: 1 1 220px }
+.tl-star { color: #e0a100; margin-right: 3px }
+.tl-def { color: var(--muted); font-weight: 500 }
+.tl-tools { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px }
