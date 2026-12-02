@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
-import { Ctx, useApp, ICON, Person } from './ctx.jsx'
+import { Ctx, useApp, ICON, Person, usePanels } from './ctx.jsx'
 import { NP_DEPT } from './data.js'
 import { md, dd, iso, parse, todayMid, add, stamp, norm, hasAll, errText, DAY } from './util.js'
 import Chat from './Chat.jsx'
@@ -82,7 +82,7 @@ export default function NpApp({ onExit, onOverlay, closeRef }) {
   const { db, me, uid, wide, ui, setUi, toast, reload } = app
   const editor = me.department === NP_DEPT && !me.left_at
   const myTeam = db.npMembers[uid] || ''
-  const tabKey = ui.npTab || (editor ? 'mine' : 'sum')
+  const tabKey = ui.npTab && ui.npTab !== 'mine' ? ui.npTab : 'sum'     // 내 할 일 탭은 없앰 · 요약이 첫 화면
   const sel = ui.npSel || null
   const [sheet, setSheet] = useState(null)
   const [chatOpen, setChatOpen] = useState(null)     // 휴대폰: 열린 신제품 대화방
@@ -132,9 +132,12 @@ export default function NpApp({ onExit, onOverlay, closeRef }) {
   useEffect(() => { if (onOverlay) onOverlay(ovOn) }, [ovOn])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (onOverlay) onOverlay(false) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
   if (closeRef) closeRef.current = () => { setSheet(null); setChatOpen(null) }
+  // PC 화면: 왼쪽 메뉴·오른쪽 대화칸 접기/펼치기
+  const npDock = !!(wide && detailP)
+  const panels = usePanels(npDock, npDock && unreadOf(detailP.id) > 0, wide)
 
   // 보기 전용 계정이 등록 화면에 머물러 있으면 요약으로
-  useEffect(() => { if (!editor && (tabKey === 'new' || tabKey === 'mine')) setUi(u => ({ ...u, npTab: 'sum' })) }, [editor, tabKey])
+  useEffect(() => { if (!editor && tabKey === 'new') setUi(u => ({ ...u, npTab: 'sum' })) }, [editor, tabKey])
 
   if (!db.npReady) {
     return (
@@ -147,17 +150,15 @@ export default function NpApp({ onExit, onOverlay, closeRef }) {
   }
 
   const nav = [
-    ...(editor ? [['mine', '내 할 일', 'mine', myDue]] : []),
-    ['cal', '달력', 'timeline'], ['sum', '요약', 'table'],
+    ['sum', '요약', 'table'], ['cal', '달력', 'timeline'],
     ...(wide ? [] : [['rooms', '대화', 'chat', unreadAll]]),
     ...(editor ? [['new', wide ? '신제품 등록' : '등록', 'new']] : []),
   ]
   const isOn = k => tabKey === k || (tabKey === 'detail' && k === 'sum')
-  const titles = { mine: '내 할 일', cal: '달력', sum: '요약', new: '신제품 등록', rooms: '신제품 대화', detail: '' }
+  const titles = { cal: '달력', sum: '요약', new: '신제품 등록', rooms: '신제품 대화', detail: '' }
 
   const content = (
     <>
-      {tabKey === 'mine' && editor && <NpMine />}
       {tabKey === 'sum' && <NpSummary />}
       {tabKey === 'cal' && <NpCalendar />}
       {tabKey === 'new' && editor && <NpNew />}
@@ -177,7 +178,8 @@ export default function NpApp({ onExit, onOverlay, closeRef }) {
     const dock = tabKey === 'detail' && detailP
     return (
       <Ctx.Provider value={npApp}>
-        <div className={'wide-wrap np-mode' + (dock || tabKey === 'mine' ? '' : ' no-dock')}>
+        <div className={'wide-wrap np-mode' + (dock ? '' : ' no-dock')} {...panels.attrs}>
+          {panels.handles}
           <aside className="sidebar np-side" aria-label="신제품 메뉴">
             <div className="sd-top">
               <div className="np-modebar">✦ 신제품 모드<small>{editor ? '개발팀' : '보기 전용'}</small></div>
@@ -186,8 +188,8 @@ export default function NpApp({ onExit, onOverlay, closeRef }) {
             <nav className="sd-nav">
               {nav.map(([k, label, ic, n], i) => (
                 <div key={k}>
-                  {((editor && i === 1) || (!editor && i === 0)) && <div className="sn-g">전체 일정</div>}
-                  <button type="button" className={'sn' + (k === 'cal' || k === 'sum' ? ' sub' : '') + (isOn(k) ? ' on' : '')} onClick={() => go(k, k === 'detail' ? sel : null)}>
+                  {i === 0 && <div className="sn-g">전체 일정</div>}
+                  <button type="button" className={'sn' + (k === 'cal' || k === 'sum' ? ' sub' : '') + (isOn(k) ? ' on' : '')} onClick={() => { panels.onNav(); go(k, k === 'detail' ? sel : null) }}>
                     {ICON[ic]}<span>{label}</span>{n > 0 && <span className="n">{n}</span>}
                   </button>
                 </div>
@@ -202,7 +204,7 @@ export default function NpApp({ onExit, onOverlay, closeRef }) {
               {content}
             </div>
           </div>
-          {dock ? <Chat key={detailP.id} cid={'n:' + detailP.id} docked onClose={() => {}} /> : tabKey === 'mine' ? <NpDockEmpty unreadOf={unreadOf} /> : null}
+          {dock ? <Chat key={detailP.id} cid={'n:' + detailP.id} docked onClose={() => {}} /> : null}
         </div>
         {overlays}
       </Ctx.Provider>
@@ -366,7 +368,7 @@ function NpSteps({ p, compact, hideDone }) {
 // 요약 — 노션 표처럼 사후업무 칸을 눌러 바로 처리
 function NpSummary() {
   const { db, ui, setUi, uid, npEditor } = useApp()
-  const st = ui.npSum || { chips: ['진행 중', '생산 점검 중'], team: '', q: '', sort: { k: 'reg', dir: 'desc' } }
+  const st = ui.npSum || { chips: ['진행 중', '생산 점검 중'], team: npEditor ? 'me' : '', q: '', sort: { k: 'reg', dir: 'desc' } }   // 개발팀원은 처음에 내 담당
   const set = o => setUi(u => ({ ...u, npSum: { ...st, ...o } }))
   const cnt = s => db.np.filter(p => p.stage === s).length
   const toggle = s => set({ chips: st.chips.includes(s) ? st.chips.filter(x => x !== s) : [...st.chips, s] })

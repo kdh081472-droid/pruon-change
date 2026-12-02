@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, isViewDept } from './supabase.js'
 import { useAppData, SALES_DEPT } from './data.js'
-import { Ctx, Person, ICON, useWidth, WIDE, useApp as useAppCtx } from './ctx.jsx'
+import { Ctx, Person, ICON, useWide, useWidth, WIDE, calcWide, usePanels, useApp as useAppCtx } from './ctx.jsx'
 import { dd, iso, todayMid, errText } from './util.js'
 import { MineTab, NewChatBlock } from './Mine.jsx'
 import TimelineTab, { Calendar, ProductCard } from './Timeline.jsx'
@@ -54,7 +54,7 @@ export default function Dashboard({ session }) {
       const h = window.history.state
       const n = h && h.pruon ? JSON.parse(h.nav) : null
       if (!n) return null
-      const w = window.innerWidth >= WIDE
+      const w = calcWide()
       if (!w && (n.tab === 'summary' || n.tab === 'product')) return { tab: 'timeline', v: n.tab === 'summary' ? 'summary' : 'timeline' }
       return n
     } catch (_) { return null }
@@ -98,7 +98,7 @@ export default function Dashboard({ session }) {
   }, [nf, isPop, draftKey])
   const [sel, setSel] = useState(hist0 ? hist0.sel || null : null)          // PC 넓은 화면에서 고른 제품
   const [selGroup, setSelGroup] = useState(hist0 ? hist0.g || null : null) // 고른 묶음 (품목별 관리)
-  const wide = useWidth() >= WIDE
+  const wide = useWide()
   const [isAdmin, setIsAdmin] = useState(false)
   const [adminMode, setAdminMode] = useState(false)
 
@@ -358,6 +358,12 @@ export default function Dashboard({ session }) {
     return () => window.removeEventListener('popstate', on)
   }, [isPop, toast])
 
+  // PC 화면: 왼쪽 목록·오른쪽 대화칸 접기/펼치기 (훅이라 아래 return들보다 먼저)
+  const NO_DOCK = ['timeline', 'summary', 'new', 'settings', 'chat', 'np']
+  const hasDock = !!tab && !NO_DOCK.includes(tab)
+  const dockDot = !!(app && hasDock && (tab === 'product' && sel ? app.unread(sel).length : tab === 'group' && selGroup ? app.unread('g:' + selGroup).length : 0))
+  const panels = usePanels(hasDock, dockDot, wide && tab !== 'np' && !adminMode)
+
   if (err && !db) return <Fail msg={'불러오지 못했습니다: ' + err} />
   if (!db) return <div className="auth"><div className="auth-card"><p className="muted">불러오는 중…</p></div></div>
   if (!me) return <Fail msg="프로필이 없습니다. 가입이 제대로 끝나지 않았을 수 있습니다. 로그아웃 후 다시 가입하거나 관리자에게 문의해주세요." />
@@ -455,8 +461,10 @@ export default function Dashboard({ session }) {
   if (wide) {
     return (
       <Ctx.Provider value={app}>
-        <div className={'wide-wrap' + (noDock ? ' no-dock' : '')}>
+        <div className={'wide-wrap' + (noDock ? ' no-dock' : '')} {...panels.attrs}>
+          {panels.handles}
           <Sidebar tab={tab} setTab={k => {
+            panels.onNav()
             if (k === 'chat') {
               // 대화: 목록을 따로 창으로 (카톡 PC처럼). 팝업이 막히면 앱 안 대화 탭으로
               if (openListPopup()) return

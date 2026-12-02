@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useRef } from 'react'
 import { supabase, ORDER, SIGNUP_DEPTS } from './supabase.js'
-import { useApp, ICON, useWidth, WIDE } from './ctx.jsx'
+import { useApp, ICON, useWide, useWidth, WIDE } from './ctx.jsx'
 import { errText, md, stampFull, iso, add, parse, todayMid, hasAll } from './util.js'
 import Report from './Report.jsx'
 import AiAdmin from './AiAdmin.jsx'
@@ -17,7 +17,7 @@ const TABS = [['users', '가입자', 'users'], ['dept', '부서', 'org'], ['sale
 export default function Admin({ onExit }) {
   const app = useApp()
   const { db, me } = app
-  const wide = useWidth() >= WIDE
+  const wide = useWide()
   const [tab, setTab] = useState('users')
   const [users, setUsers] = useState(null)
   const [uErr, setUErr] = useState('')

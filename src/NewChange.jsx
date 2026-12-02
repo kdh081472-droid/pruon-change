@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase, ORDER, SHORT, ITEM_TYPES } from './supabase.js'
-import { useApp, Person, useWidth, WIDE, SalesPick } from './ctx.jsx'
+import { useApp, Person, useWide, useWidth, WIDE, SalesPick } from './ctx.jsx'
 import { errText, stampFull } from './util.js'
 import AiDraft, { AiTag, Grow, SrcLine, srcOf } from './AiDraft.jsx'
 import { useAiPublic, memoFlag, defaultMemo, FIELD_LABEL, PV2F } from './ai.js'
@@ -64,7 +64,7 @@ export default function NewChange({ nf, setNf, onDone, test }) {
   const [pRename, setPRename] = useState('')
   const [edit, setEdit] = useState(null)        // { k, text } 할 일 내용 고치는 중
   const [drag, setDrag] = useState(null)        // { d, from, over }
-  const wide = useWidth() >= WIDE
+  const wide = useWide()
   const set = patch => setNf({ ...nf, ...patch })
   // 기본 목록 (변경 종류별) — 칩으로 고름
   const listId = nf.tplList && db.tplLists.some(l => l.id === nf.tplList) ? nf.tplList : db.tplDefault

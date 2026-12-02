@@ -17,6 +17,70 @@ export function useWidth() {
 }
 export const WIDE = 1100
 
+// PC 화면 여부: 마우스로 쓰는 기기(PC)는 창 폭과 상관없이 PC 화면 · 그 외(휴대폰·태블릿)는 1100px 이상일 때만
+const mqPC = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(hover: hover) and (pointer: fine)') : null
+export const calcWide = () => !!(mqPC && mqPC.matches) || window.innerWidth >= WIDE
+function applyWide() { document.documentElement.classList.toggle('wide', calcWide()) }
+if (typeof document !== 'undefined') {
+  applyWide()
+  window.addEventListener('resize', applyWide)
+  if (mqPC && mqPC.addEventListener) mqPC.addEventListener('change', applyWide)
+}
+export function useWide() {
+  const [w, setW] = useState(calcWide)
+  useEffect(() => {
+    let t
+    const on = () => { clearTimeout(t); t = setTimeout(() => setW(calcWide()), 120) }
+    window.addEventListener('resize', on)
+    if (mqPC && mqPC.addEventListener) mqPC.addEventListener('change', on)
+    return () => { window.removeEventListener('resize', on); if (mqPC && mqPC.removeEventListener) mqPC.removeEventListener('change', on) }
+  }, [])
+  return w
+}
+
+// PC 화면의 왼쪽 목록·오른쪽 대화칸 접기/펼치기 (가장자리 손잡이)
+//  창 폭: w 1100 이상 · m 800~1099 · s 800 미만 — 폭마다 접은/펼친 상태를 따로 기억
+const PANEL_KEY = 'pruon-panels'
+const PANEL_DEF = { w: { l: true, r: true }, m: { l: true, r: false }, s: { l: false, r: false } }
+function readPanels() { try { const v = JSON.parse(localStorage.getItem(PANEL_KEY) || 'null'); return v && typeof v === 'object' ? v : {} } catch (e) { return {} } }
+export function usePanels(hasDock, dockDot, active = true) {
+  const W = useWidth()
+  const [pref, setPref] = useState(readPanels)
+  const band = W >= WIDE ? 'w' : W >= 800 ? 'm' : 's'
+  const cur = { ...PANEL_DEF[band], ...(pref[band] || {}) }
+  const l = cur.l ? (band === 's' ? 'over' : 'open') : 'rail'
+  const sw = l === 'rail' ? 64 : band === 'm' ? 200 : 220
+  const ml = l === 'over' ? 64 : sw
+  const r = !hasDock ? 'none' : cur.r ? (band === 'w' ? 'open' : 'over') : 'off'
+  const cw = band === 'w' ? 400 : Math.max(280, Math.min(360, W - 120))
+  const mr = r === 'open' ? cw : 0
+  const set = (k, v) => setPref(p => {
+    const n = { ...p, [band]: { ...PANEL_DEF[band], ...(p[band] || {}), [k]: v } }
+    try { localStorage.setItem(PANEL_KEY, JSON.stringify(n)) } catch (e) { /* 저장 불가 */ }
+    setTimeout(() => window.dispatchEvent(new CustomEvent('pruon-panels', { detail: n })), 0)
+    return n
+  })
+  // 변경점 관리 ↔ 신제품 화면이 같은 상태를 쓰도록
+  useEffect(() => { const on = e => setPref(e.detail || readPanels()); window.addEventListener('pruon-panels', on); return () => window.removeEventListener('pruon-panels', on) }, [])
+  useEffect(() => {
+    if (!active) return
+    const s = document.documentElement.style
+    s.setProperty('--ml', ml + 'px'); s.setProperty('--mr', mr + 'px')
+    return () => { s.removeProperty('--ml'); s.removeProperty('--mr') }
+  }, [ml, mr, active])
+  return {
+    attrs: { 'data-l': l, 'data-r': r, style: { '--sw': sw + 'px', '--ml': ml + 'px', '--mr': mr + 'px', '--cw': cw + 'px' } },
+    // 좁은 창에서 위에 덮인 왼쪽 목록은 메뉴를 고르면 접힘
+    onNav: () => { if (l === 'over') set('l', false) },
+    handles: (
+      <>
+        <button type="button" className="pn-hnd l" style={{ left: sw }} aria-label={cur.l ? '왼쪽 목록 접기' : '왼쪽 목록 펼치기'} title={cur.l ? '목록 접기' : '목록 펼치기'} onClick={() => set('l', !cur.l)}>{cur.l ? '◀' : '▶'}</button>
+        {hasDock && <button type="button" className="pn-hnd r" style={{ right: r === 'off' ? 0 : cw }} aria-label={cur.r ? '대화칸 접기' : '대화칸 펼치기'} title={cur.r ? '대화칸 접기' : '대화칸 펼치기'} onClick={() => set('r', !cur.r)}>{cur.r ? '▶' : '◀'}{!cur.r && dockDot ? <i className="dot" /> : null}</button>}
+      </>
+    ),
+  }
+}
+
 function local(email) {
   return String(email || '').split('@')[0]
 }

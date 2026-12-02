@@ -188,7 +188,7 @@ export default function Summary() {
         <td key={c.k} className="c0">
           <div className="g-tc">
             <button type="button" className="g-tog" aria-expanded={isOpenG(r.gid)} aria-label={isOpenG(r.gid) ? '품목 접기' : '품목 펼치기'} onClick={e => { e.stopPropagation(); toggleG(r.gid) }}>{isOpenG(r.gid) ? '▾' : '▸'}</button>
-            <span className="cl2"><b><Hl text={v} words={words} /></b> <span className="g-chip">묶음 · 품목 {r.n}{filtering && r.matchN < r.n ? ` (${r.matchN}개 맞음)` : ''}</span>{r.chat > 0 && <span className="tdot" title={'안 읽은 대화 ' + r.chat + '개'}>{r.chatAt ? '@' : ''}{r.chat}</span>}</span>
+            <span className="cl2"><b><Hl text={v} words={words} /></b> <span className="g-chip">묶음 · 품목 {r.n}</span>{r.chat > 0 && <span className="tdot" title={'안 읽은 대화 ' + r.chat + '개'}>{r.chatAt ? '@' : ''}{r.chat}</span>}</span>
           </div>
         </td>
       )

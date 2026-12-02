@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { supabase, ORDER, ITEM_TYPES } from './supabase.js'
-import { useApp, useWidth, WIDE } from './ctx.jsx'
+import { useApp, useWide, useWidth, WIDE } from './ctx.jsx'
 import { callDraft, confHit, newSession, tkey } from './ai.js'
 
 // 대화방 메모의 AI 표시 (이름 옆 작은 알약)
@@ -102,7 +102,7 @@ function Txt({ s }) {
 //  upd(fn): nf를 최신 값 기준으로 고침 · conf: { words, mode } 대외비 단어 · test: 관리자 시험해 보기 { dept, cfg }
 export default function AiDraft({ nf, upd, conf, test, onFill }) {
   const { db, toast } = useApp()
-  const wide = useWidth() >= WIDE
+  const wide = useWide()
   const ai = nf.ai || emptyAi()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
