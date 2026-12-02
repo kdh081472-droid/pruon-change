@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from './ctx.jsx'
 import { ORDER, SHORT } from './supabase.js'
 import { dd, iso, todayMid, stampFull } from './util.js'
@@ -15,7 +15,6 @@ const COLS = [
   { k: 'title', label: '제목', type: 'text', cls: 'c0', w: 240, min: 140 },
   { k: 'sales', label: '영업 담당', type: 'cat', w: 100, min: 76 },
   { k: 'status', label: '상태', type: 'cat', w: 104, min: 84 },
-  { k: 'pct', label: '처리', type: 'num', unit: '%', numLabel: '처리율 몇 % 이상', w: 130, min: 96 },
   { k: 'target', label: '전환일', type: 'date', w: 100, min: 86 },
   { k: 'desc', label: '변경내용', type: 'text', cls: 'sub', w: 180, min: 80 },
   { k: 'reason', label: '변경사유', type: 'text', cls: 'sub', w: 150, min: 80 },
@@ -48,6 +47,22 @@ export default function Summary() {
   const setSt = patch => setUi(u => ({ ...u, sum: { ...(u.sum || st), ...patch } }))
   const [pop, setPop] = useState(null)        // { k, x, y }
   const tw = useRef(null)
+  // 표를 창 맨 아래까지 늘림 (행이 적으면 내용만큼) — 위쪽 줄 높이·창 크기·양옆 패널이 바뀌면 다시 맞춤
+  const fit = () => {
+    const el = tw.current, m = el && el.closest('.wide-main')
+    if (!m) return
+    const inn = el.closest('.wide-in'), pb = inn ? parseFloat(getComputedStyle(inn).paddingBottom) || 0 : 0
+    const top = el.getBoundingClientRect().top - m.getBoundingClientRect().top + m.scrollTop
+    el.style.maxHeight = Math.max(240, Math.floor(m.clientHeight - top - pb)) + 'px'
+  }
+  useLayoutEffect(fit)
+  useEffect(() => {
+    const el = tw.current, m = el && el.closest('.wide-main')
+    if (!m || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => fit())
+    ro.observe(m); Array.from(el.parentElement.children).forEach(c => { if (c !== el) ro.observe(c) })
+    return () => ro.disconnect()
+  }, [])
 
   // 표에 쓰는 줄 (엑셀 "변경" 시트와 같은 값)
   const salesName = id => (id ? (db.people[id] ? db.people[id].name : '-') : '미정')
@@ -199,7 +214,6 @@ export default function Summary() {
     if (c.k === 'title') return <td key={c.k} className="c0"><div className="cl2"><b><Hl text={v} words={words} /></b>{r.chat > 0 && <span className="tdot" title={'안 읽은 대화 ' + r.chat + '개' + (r.chatAt ? ' (나를 부른 글 있음)' : '')}>{r.chatAt ? '@' : ''}{r.chat}</span>}</div></td>
     if (c.k === 'status') return <td key={c.k} className="ctr"><span className={'sst ' + STATUS_CLS[v]}>{v}</span></td>
     if (c.k === 'sales') return <td key={c.k} className={'sub1' + (v === '미정' ? ' sal-none' : '')}>{v}</td>
-    if (c.k === 'pct') return <td key={c.k}><span className={'spg' + (r.status === '전환일 지남' ? ' late' : '')}><i><em style={{ width: v + '%' }} /></i>{r.done}/{r.total}</span></td>
     if (c.k === 'target') {
       const n = dd(v), live = r.status === '진행 중' || r.status === '전환일 지남'
       return <td key={c.k} className="num ctr k">{v.slice(2).replace(/-/g, '.')}{live && <span className={'tdd' + (n < 0 || n <= 7 ? ' hot' : '')}>{n === 0 ? 'D-day' : n > 0 ? 'D-' + n : 'D+' + -n}</span>}</td>

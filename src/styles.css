@@ -2600,3 +2600,5 @@ html.wide .toast { left: calc(var(--ml, 220px) + (100vw - var(--ml, 220px) - var
 .wide-wrap[data-l="rail"] > .sidebar .sd-help::before { display: none !important }
 html .wide-wrap[data-l="rail"] > .sidebar :is(.sd-nav, .sd-help) { padding: 6px !important }
 html .wide-wrap[data-l="rail"] > .sidebar .admin-btn { font-size: 0 !important; justify-content: center !important; padding: 10px 0 !important; gap: 0 !important }
+/* v47: 요약 표를 창 아래까지 (높이는 Summary.jsx가 맞춤) */
+.wide-in.sumpg { padding-bottom: 16px !important }
