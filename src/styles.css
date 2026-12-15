@@ -2595,7 +2595,9 @@ table.np-mx tr.rowhl td.colhl { background-color: color-mix(in srgb, var(--np) 6
 .wide-wrap[data-l="rail"] > .sidebar .np-back::before { content: '‹'; font-size: 20px; font-weight: 700 }
 .wide-wrap[data-l="rail"] > .sidebar :is(.sd-admin, .np-back-w) { padding-left: 6px; padding-right: 6px }
 /* 가운데 뜨는 창·알림: 가운데 칸 기준으로 */
-html.wide .sheet { left: calc(var(--ml, 220px) + (100vw - var(--ml, 220px) - var(--mr, 0px)) / 2) !important; width: min(560px, calc(100vw - var(--ml, 220px) - var(--mr, 0px) - 32px)) !important }
+html.wide .sheet:not(.sheet-xl):not(.sheet-pop) { left: calc(var(--ml, 220px) + (100vw - var(--ml, 220px) - var(--mr, 0px)) / 2) !important; width: min(560px, calc(100vw - var(--ml, 220px) - var(--mr, 0px) - 32px)) !important }
+/* v48: 할 일 배정(큰 창)은 화면 전체 기준, 따로 띄운 배정 창은 창 가득 */
+html.wide .sheet.sheet-xl:not(.sheet-pop) { left: 50% !important; width: min(1080px, calc(100vw - 48px)) !important }
 html.wide .toast { left: calc(var(--ml, 220px) + (100vw - var(--ml, 220px) - var(--mr, 0px)) / 2) !important }
 .wide-wrap[data-l="rail"] > .sidebar .sd-help::before { display: none !important }
 html .wide-wrap[data-l="rail"] > .sidebar :is(.sd-nav, .sd-help) { padding: 6px !important }
