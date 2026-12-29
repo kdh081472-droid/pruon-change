@@ -2604,3 +2604,19 @@ html .wide-wrap[data-l="rail"] > .sidebar :is(.sd-nav, .sd-help) { padding: 6px 
 html .wide-wrap[data-l="rail"] > .sidebar .admin-btn { font-size: 0 !important; justify-content: center !important; padding: 10px 0 !important; gap: 0 !important }
 /* v47: 요약 표를 창 아래까지 (높이는 Summary.jsx가 맞춤) */
 .wide-in.sumpg { padding-bottom: 16px !important }
+/* v49: 묶음 내용 수정 · 품목 이름 목록 */
+.ge-lab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+.ge-lab small { color: var(--muted); font-weight: 400; font-size: 11.5px }
+.ge-list { border: 1px solid var(--line, #e5e5e5); border-radius: 12px; max-height: min(300px, 30vh); overflow: auto; padding: 4px }
+.ge-i { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px }
+.ge-i .no { width: 22px; flex: none; text-align: right; color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace }
+.ge-i .ty { flex: none; font-size: 11px; color: var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 2px 6px; white-space: nowrap }
+.ge-i .iw { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+.ge-list .ge-i input { width: 100%; padding: 7px 10px; font-size: 14px; min-height: 0 }
+.ge-i.ch { background: #fff7d6 }
+.ge-list .ge-i.ch input { border-color: #e0b100 }
+.ge-i .was { font-size: 11px; color: var(--muted); padding-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ge-i.off .nm { flex: 1; min-width: 0; color: var(--faint); font-size: 14px; padding: 7px 10px }
+.ge-i.off .st { flex: none; font-size: 11px; color: var(--late) }
+html[data-theme="dark"] .ge-i.ch { background: rgba(224, 177, 0, .14) }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]) .ge-i.ch { background: rgba(224, 177, 0, .14) } }

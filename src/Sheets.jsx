@@ -34,6 +34,7 @@ export default function Sheet() {
   else if (sheet.kind === 'resume') body = <ResumeSheet cid={sheet.cid} close={close} />
   else if (sheet.kind === 'assign') body = <AssignSheet cid={sheet.cid} close={close} />
   else if (sheet.kind === 'edit') body = <EditSheet cid={sheet.cid} close={close} />
+  else if (sheet.kind === 'iname') body = <ItemNameSheet cid={sheet.cid} close={close} />
   else if (sheet.kind === 'bulk') body = <BulkSheet tids={sheet.tids} close={close} />
   else if (sheet.kind === 'gedit') body = <GroupEditSheet gid={sheet.gid} close={close} />
   else if (sheet.kind === 'gtarget') body = <GroupTargetSheet gid={sheet.gid} close={close} />
@@ -422,6 +423,41 @@ function EditSheet({ cid, close }) {
   )
 }
 
+/* ---------- 묶음 품목 이름 수정 (제목·대상 품목 이름이 같이 바뀜, 내용·사유는 그대로) ---------- */
+function ItemNameSheet({ cid, close }) {
+  const { C, run } = useApp()
+  const c = C(cid)
+  const it = c.items[0] || { item_type: '단품', item_name: c.title }
+  const [name, setName] = useState(it.item_name)
+  const { busy, err, setErr, go } = useBusy()
+  const ref = useFocus()
+  const save = () => go(async () => {
+    const v = name.trim()
+    if (!v) return { error: '품목 이름을 입력해주세요.' }
+    if (v === it.item_name && v === c.title) return { error: '바뀐 내용이 없습니다.' }
+    const items = c.items.length ? c.items.map((x, i) => ({ type: x.item_type, name: i === 0 ? v : x.item_name })) : [{ type: it.item_type, name: v }]
+    const r = await run('update_change', { p_change: cid, p_title: v, p_description: c.description || '', p_reason: c.reason || '', p_items: items }, '품목 이름을 수정했습니다')
+    if (!r.error) close()
+    return r
+  })
+  return (
+    <>
+      <Top tag={'묶음 · ' + c.group.title} close={close} />
+      <div className="s-title">품목 이름 수정</div>
+      <div className="form">
+        <label htmlFor="in-name">품목 이름 <span className="note" style={{ fontWeight: 400 }}>({it.item_type})</span></label>
+        <input id="in-name" ref={ref} value={name} onChange={e => { setName(e.target.value); setErr('') }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) save() }} />
+        <p className="note">품목 제목과 대상 품목 이름이 함께 바뀌고, 이 품목에 '내용 수정' 이력이 남습니다. 변경 내용·사유는 묶음의 '내용 수정'에서 고칩니다.</p>
+        {err && <p className="err">{err}</p>}
+      </div>
+      <div className="s-acts">
+        <button type="button" className="btn" disabled={busy} onClick={save}>{busy ? '저장 중…' : '저장'}</button>
+        <button type="button" className="btn ghost" onClick={close}>취소</button>
+      </div>
+    </>
+  )
+}
+
 /* ================= 품목별 관리 (묶음) ================= */
 
 /* ---------- 같은 할 일 여러 품목 한 번에 처리 ---------- */
@@ -460,17 +496,24 @@ function BulkSheet({ tids, close }) {
   )
 }
 
-/* ---------- 묶음 내용 수정 ---------- */
+/* ---------- 묶음 내용 수정 (+ 진행 중인 품목 이름) ---------- */
 function GroupEditSheet({ gid, close }) {
   const { db, run } = useApp()
   const g = db.groupMap[gid]
   const [title, setTitle] = useState(g.title)
   const [desc, setDesc] = useState(g.description || '')
   const [reason, setReason] = useState(g.reason || '')
+  const [names, setNames] = useState(() => Object.fromEntries(g.kids.map(k => [k.id, k.title])))
   const { busy, err, setErr, go } = useBusy()
+  const changed = g.kids.filter(k => k.status === '진행중' && names[k.id].trim() !== k.title)
   const save = () => go(async () => {
     if (!title.trim()) return { error: '제목을 입력해주세요.' }
-    const r = await run('group_update', { p_group: gid, p_title: title.trim(), p_description: desc.trim(), p_reason: reason.trim() }, '묶음 내용을 수정했습니다')
+    const empty = g.kids.find(k => k.status === '진행중' && !names[k.id].trim())
+    if (empty) return { error: empty.kidNo + '번 품목 이름을 입력해주세요.' }
+    const r = await run('group_update_items', {
+      p_group: gid, p_title: title.trim(), p_description: desc.trim(), p_reason: reason.trim(),
+      p_names: changed.map(k => ({ id: k.id, name: names[k.id].trim() })),
+    }, changed.length ? `묶음 내용을 수정했습니다 · 품목 이름 ${changed.length}개` : '묶음 내용을 수정했습니다')
     if (!r.error) close()
     return r
   })
@@ -485,11 +528,30 @@ function GroupEditSheet({ gid, close }) {
         <textarea id="ge-d" rows={2} value={desc} onChange={e => { setDesc(e.target.value); setErr('') }} />
         <label htmlFor="ge-r">변경 사유 (모든 품목 공통)</label>
         <input id="ge-r" value={reason} onChange={e => { setReason(e.target.value); setErr('') }} />
-        <p className="note">진행 중인 품목의 변경 내용·사유도 함께 바뀌고, 품목마다 '내용 수정' 이력이 남습니다. 종결된 품목은 그대로입니다.</p>
+        <label className="ge-lab">대상 품목 이름 <small>{changed.length ? `바꾼 품목 ${changed.length}개 · ` : ''}종결된 품목은 고칠 수 없음</small></label>
+        <div className="ge-list">
+          {g.kids.map(k => {
+            const it = k.items[0], ty = it ? it.item_type : '단품'
+            if (k.status !== '진행중') return (
+              <div className="ge-i off" key={k.id}><span className="no">{k.kidNo}</span><span className="ty">{ty}</span><span className="nm">{k.title}</span><span className="st">{k.close_type === '중단' ? '중단 종결' : '종결'}</span></div>
+            )
+            const ch = names[k.id].trim() !== k.title
+            return (
+              <div className={'ge-i' + (ch ? ' ch' : '')} key={k.id}>
+                <span className="no">{k.kidNo}</span><span className="ty">{ty}</span>
+                <div className="iw">
+                  <input aria-label={k.kidNo + '번 품목 이름'} value={names[k.id]} onChange={e => { const v = e.target.value; setNames(n => ({ ...n, [k.id]: v })); setErr('') }} />
+                  {ch && <span className="was">원래: {k.title}</span>}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        <p className="note">진행 중인 품목의 변경 내용·사유도 함께 바뀌고, 품목마다 '내용 수정' 이력이 남습니다. 품목 이름을 바꾸면 그 품목의 제목과 대상이 함께 바뀝니다. 하나라도 저장할 수 없으면 아무것도 저장되지 않습니다.</p>
         {err && <p className="err">{err}</p>}
       </div>
       <div className="s-acts">
-        <button type="button" className="btn" disabled={busy} onClick={save}>{busy ? '저장 중…' : '저장'}</button>
+        <button type="button" className="btn" disabled={busy} onClick={save}>{busy ? '저장 중…' : changed.length ? `저장 (품목 이름 ${changed.length}개 포함)` : '저장'}</button>
         <button type="button" className="btn ghost" onClick={close}>취소</button>
       </div>
     </>

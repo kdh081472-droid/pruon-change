@@ -103,8 +103,8 @@ export function ProductCard({ c, forceOpen }) {
   const pct = ts.length ? Math.round(((ts.length - left.length) / ts.length) * 100) : 0
   const tlogs = db.changeLogs.filter(x => x.change_id === c.id && x.action === '전환일 변경')
   const clogs = db.changeLogs.filter(x => x.change_id === c.id && (x.action === '전환일 변경' || x.action === '내용 수정'))
-  // 묶음의 품목은 제목·내용을 묶음 화면에서 한꺼번에 고침
-  const canEdit = !viewer && !closed && !c.group && (me.department === c.created_by_dept || isAdmin)
+  // 묶음의 품목은 내용·사유를 묶음 화면에서 한꺼번에 고치고, 품목 이름만 여기서 고침
+  const canEdit = !viewer && !closed && (me.department === c.created_by_dept || isAdmin)
   const toggle = () => { if (!forceOpen) setUi(u => ({ ...u, open: { ...u.open, [c.id]: !u.open[c.id] } })) }
   const stop = fn => e => { e.stopPropagation(); fn() }
 
@@ -121,7 +121,9 @@ export function ProductCard({ c, forceOpen }) {
   } else if (isOpen) {
     acts = (
       <span className="p-acts">
-        {canEdit && <button type="button" className="pill" onClick={stop(() => openSheet('edit', c.id))}>내용 수정</button>}
+        {canEdit && (c.group
+          ? <button type="button" className="pill" onClick={stop(() => openSheet('iname', c.id))}>품목 이름 수정</button>
+          : <button type="button" className="pill" onClick={stop(() => openSheet('edit', c.id))}>내용 수정</button>)}
         <button type="button" className="pill" onClick={stop(() => openSheet('target', c.id))}>전환일 변경</button>
         <button type="button" className="pill" onClick={stop(() => startAssign(c.id))}>+ 할 일 배정</button>
         <button type="button" className="pill stop" onClick={stop(() => openSheet('stop', c.id))}>중단 종결</button>
